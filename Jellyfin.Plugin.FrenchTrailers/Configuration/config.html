@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Bandes-annonces VF</title>
+</head>
+<body>
+<div id="FrenchTrailersConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h1>Bandes-annonces VF</h1>
+            <form id="FrenchTrailersForm">
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">Clé API TMDB (v3)</label>
+                    <input id="TmdbApiKey" name="TmdbApiKey" type="text" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="Language">Langue des bandes-annonces (code ISO, ex. fr)</label>
+                    <input id="Language" name="Language" type="text" is="emby-input" />
+                </div>
+                <label class="checkboxContainer">
+                    <input id="KeepOtherTrailers" name="KeepOtherTrailers" type="checkbox" is="emby-checkbox" />
+                    <span>Garder les autres bandes-annonces après la VF</span>
+                </label>
+                <label class="checkboxContainer">
+                    <input id="DryRun" name="DryRun" type="checkbox" is="emby-checkbox" />
+                    <span>Mode simulation (n'écrit rien, affiche seulement dans les journaux)</span>
+                </label>
+                <div class="fieldDescription">
+                    Lance ensuite la tâche « Bandes-annonces VF » dans Tableau de bord → Tâches planifiées.
+                    Décoche la simulation une fois le résultat vérifié dans les journaux.
+                </div>
+                <br />
+                <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                    <span>Enregistrer</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '7a1c2f4e-5b3d-4e8a-9c6f-2d1b0e4a8f35';
+            var page = document.querySelector('#FrenchTrailersConfigPage');
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
+                    page.querySelector('#Language').value = config.Language || 'fr';
+                    page.querySelector('#KeepOtherTrailers').checked = !!config.KeepOtherTrailers;
+                    page.querySelector('#DryRun').checked = !!config.DryRun;
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            page.querySelector('#FrenchTrailersForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.TmdbApiKey = page.querySelector('#TmdbApiKey').value.trim();
+                    config.Language = page.querySelector('#Language').value.trim() || 'fr';
+                    config.KeepOtherTrailers = page.querySelector('#KeepOtherTrailers').checked;
+                    config.DryRun = page.querySelector('#DryRun').checked;
+                    ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
