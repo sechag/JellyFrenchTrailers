@@ -11,13 +11,32 @@
             <h1>Bandes-annonces VF</h1>
             <form id="FrenchTrailersForm">
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">Clé API TMDB (v3)</label>
-                    <input id="TmdbApiKey" name="TmdbApiKey" type="text" is="emby-input" />
+                    <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">Clé API TMDB (v3) ou jeton d'accès en lecture (v4)</label>
+                    <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">
+                        À créer gratuitement sur
+                        <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.
+                    </div>
                 </div>
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="Language">Langue des bandes-annonces (code ISO, ex. fr)</label>
-                    <input id="Language" name="Language" type="text" is="emby-input" />
+                    <label class="inputLabel inputLabelUnfocused" for="Language">Langue des bandes-annonces (code ISO 639-1, ex. fr)</label>
+                    <input id="Language" name="Language" type="text" is="emby-input" maxlength="2" />
                 </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="Region">Région préférée (code ISO 3166-1, ex. FR)</label>
+                    <input id="Region" name="Region" type="text" is="emby-input" maxlength="2" />
+                    <div class="fieldDescription">
+                        Privilégie la VF de France plutôt que la version québécoise (CA). Laisser vide pour ne rien privilégier.
+                    </div>
+                </div>
+                <label class="checkboxContainer">
+                    <input id="IncludeMovies" name="IncludeMovies" type="checkbox" is="emby-checkbox" />
+                    <span>Traiter les films</span>
+                </label>
+                <label class="checkboxContainer">
+                    <input id="IncludeSeries" name="IncludeSeries" type="checkbox" is="emby-checkbox" />
+                    <span>Traiter les séries</span>
+                </label>
                 <label class="checkboxContainer">
                     <input id="KeepOtherTrailers" name="KeepOtherTrailers" type="checkbox" is="emby-checkbox" />
                     <span>Garder les autres bandes-annonces après la VF</span>
@@ -27,12 +46,15 @@
                     <span>Mode simulation (n'écrit rien, affiche seulement dans les journaux)</span>
                 </label>
                 <div class="fieldDescription">
-                    Lance ensuite la tâche « Bandes-annonces VF » dans Tableau de bord → Tâches planifiées.
+                    La tâche « Bandes-annonces VF » tourne chaque dimanche (Tableau de bord → Tâches planifiées).
                     Décoche la simulation une fois le résultat vérifié dans les journaux.
                 </div>
                 <br />
                 <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                     <span>Enregistrer</span>
+                </button>
+                <button is="emby-button" type="button" id="RunNow" class="raised block emby-button">
+                    <span>Enregistrer et lancer la tâche maintenant</span>
                 </button>
             </form>
         </div>
@@ -41,13 +63,38 @@
     <script type="text/javascript">
         (function () {
             var pluginId = '7a1c2f4e-5b3d-4e8a-9c6f-2d1b0e4a8f35';
+            var taskKey = 'FrenchTrailersFix';
             var page = document.querySelector('#FrenchTrailersConfigPage');
+
+            function value(id) {
+                return page.querySelector('#' + id).value.trim();
+            }
+
+            function checked(id) {
+                return page.querySelector('#' + id).checked;
+            }
+
+            function save() {
+                return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.TmdbApiKey = value('TmdbApiKey');
+                    config.Language = value('Language').toLowerCase() || 'fr';
+                    config.Region = value('Region').toUpperCase();
+                    config.IncludeMovies = checked('IncludeMovies');
+                    config.IncludeSeries = checked('IncludeSeries');
+                    config.KeepOtherTrailers = checked('KeepOtherTrailers');
+                    config.DryRun = checked('DryRun');
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                });
+            }
 
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
                     page.querySelector('#Language').value = config.Language || 'fr';
+                    page.querySelector('#Region').value = config.Region == null ? 'FR' : config.Region;
+                    page.querySelector('#IncludeMovies').checked = config.IncludeMovies !== false;
+                    page.querySelector('#IncludeSeries').checked = config.IncludeSeries !== false;
                     page.querySelector('#KeepOtherTrailers').checked = !!config.KeepOtherTrailers;
                     page.querySelector('#DryRun').checked = !!config.DryRun;
                     Dashboard.hideLoadingMsg();
@@ -57,16 +104,29 @@
             page.querySelector('#FrenchTrailersForm').addEventListener('submit', function (e) {
                 e.preventDefault();
                 Dashboard.showLoadingMsg();
-                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    config.TmdbApiKey = page.querySelector('#TmdbApiKey').value.trim();
-                    config.Language = page.querySelector('#Language').value.trim() || 'fr';
-                    config.KeepOtherTrailers = page.querySelector('#KeepOtherTrailers').checked;
-                    config.DryRun = page.querySelector('#DryRun').checked;
-                    ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
-                        Dashboard.processPluginConfigurationUpdateResult(result);
-                    });
+                save().then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
                 });
                 return false;
+            });
+
+            page.querySelector('#RunNow').addEventListener('click', function () {
+                Dashboard.showLoadingMsg();
+                save().then(function () {
+                    return ApiClient.getScheduledTasks({ IsHidden: false });
+                }).then(function (tasks) {
+                    var task = tasks.filter(function (t) { return t.Key === taskKey; })[0];
+                    if (!task) {
+                        throw new Error('Tâche introuvable');
+                    }
+                    return ApiClient.startScheduledTask(task.Id);
+                }).then(function () {
+                    Dashboard.hideLoadingMsg();
+                    Dashboard.alert('Tâche lancée. Suis la progression dans Tableau de bord → Tâches planifiées, et le résultat dans les journaux.');
+                }).catch(function (err) {
+                    Dashboard.hideLoadingMsg();
+                    Dashboard.alert('Impossible de lancer la tâche : ' + (err && err.message ? err.message : err));
+                });
             });
         })();
     </script>

@@ -3,28 +3,40 @@
 Tâche planifiée qui, pour chaque film et série ayant un ID TMDB, met la
 bande-annonce YouTube française en premier dans la liste des bandes-annonces.
 
-**Non compilé ni testé** : écrit sans SDK .NET, contre l'API de Jellyfin 12.
+- Préfère la VF de France à la version québécoise (région réglable).
+- Trailer plutôt que teaser, officielle plutôt que non officielle, puis la plus récente.
+- Mode simulation pour vérifier le résultat dans les journaux avant d'écrire quoi que ce soit.
 
-## Compiler
-
-### Avec GitHub Actions (sans installer .NET)
-1. Crée un dépôt GitHub (privé suffit) et pousse ce dossier.
-2. Onglet **Actions** → le workflow « Build plugin » → télécharge l'artefact `FrenchTrailers`.
-3. En cas d'erreur de compilation, copie le message : il indique la ligne à corriger.
-
-### En local
-SDK .NET 10 requis :
-
-    dotnet build Jellyfin.Plugin.FrenchTrailers/Jellyfin.Plugin.FrenchTrailers.csproj -c Release
+Compilé et testé (tests unitaires) par GitHub Actions ; non encore éprouvé sur un grand nombre de serveurs,
+commence donc par le mode simulation.
 
 ## Installer
-1. Dézippe `FrenchTrailers_0.0.1.0.zip` dans le dossier `plugins/FrenchTrailers_0.0.1.0/` de Jellyfin
-   (sous Docker : `/config/plugins/`).
-2. Redémarre Jellyfin.
-3. Tableau de bord → Extensions → **Bandes-annonces VF** : saisis la clé TMDB.
-4. Lance la tâche **Bandes-annonces VF** (Tableau de bord → Tâches planifiées) en mode simulation,
-   lis les journaux, puis décoche la simulation et relance.
 
-## Si NuGet ne trouve pas `Jellyfin.Controller 12.0.0`
-Cherche la version existante sur nuget.org (paquet `Jellyfin.Controller`, branche 12.x) et
-mets-la dans le `.csproj`.
+### Depuis le dépôt de plugins (recommandé, mises à jour automatiques)
+1. Tableau de bord → Extensions → Dépôts → **+**, puis colle :
+
+       https://github.com/sechag/JellyFrenchTrailers/releases/latest/download/manifest.json
+
+2. Catalogue → **Bandes-annonces VF** → Installer, puis redémarre Jellyfin.
+
+### À la main
+1. Télécharge `FrenchTrailers_x.y.z.0.zip` depuis les [releases](https://github.com/sechag/JellyFrenchTrailers/releases).
+2. Dézippe-le dans `plugins/FrenchTrailers_x.y.z.0/` du dossier de données de Jellyfin
+   (sous Docker : `/config/plugins/`), puis redémarre Jellyfin.
+
+## Configurer
+1. Tableau de bord → Extensions → **Bandes-annonces VF** : saisis la clé API TMDB (v3)
+   ou le jeton d'accès en lecture (v4), à créer sur <https://www.themoviedb.org/settings/api>.
+2. Clique **Enregistrer et lancer la tâche maintenant** (le mode simulation est actif par défaut),
+   lis les journaux, puis décoche la simulation et relance.
+3. Ensuite, la tâche tourne seule chaque dimanche à 4 h (modifiable dans Tableau de bord → Tâches planifiées),
+   ce qui rétablit la VF si une actualisation des métadonnées l'a remplacée.
+
+## Développer
+SDK .NET 10 requis :
+
+    dotnet test tests/Jellyfin.Plugin.FrenchTrailers.Tests
+    dotnet build Jellyfin.Plugin.FrenchTrailers/Jellyfin.Plugin.FrenchTrailers.csproj -c Release
+
+La version se change uniquement dans `AssemblyVersion` du `.csproj`. Pour publier : ajoute la section
+dans `CHANGELOG.md`, puis pousse un tag `vX.Y.Z` correspondant ; la CI crée la release avec le zip et `manifest.json`.

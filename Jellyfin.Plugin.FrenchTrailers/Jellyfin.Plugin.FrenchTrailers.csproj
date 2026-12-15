@@ -3,8 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.FrenchTrailers</RootNamespace>
-    <AssemblyVersion>0.0.1.0</AssemblyVersion>
-    <FileVersion>0.0.1.0</FileVersion>
+    <!-- Seule source de la version : la CI la lit ici pour le zip, meta.json et le manifeste. -->
+    <AssemblyVersion>0.0.2.0</AssemblyVersion>
+    <FileVersion>0.0.2.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -13,6 +14,10 @@
   <ItemGroup>
     <!-- Version a ajuster si NuGet ne la trouve pas (voir README). -->
     <PackageReference Include="Jellyfin.Controller" Version="12.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Jellyfin.Plugin.FrenchTrailers.Tests" />
   </ItemGroup>
 
   <ItemGroup>

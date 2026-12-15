@@ -4,10 +4,20 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
+
+env:
+  PROJECT: Jellyfin.Plugin.FrenchTrailers/Jellyfin.Plugin.FrenchTrailers.csproj
+  GUID: 7a1c2f4e-5b3d-4e8a-9c6f-2d1b0e4a8f35
+  NAME: Bandes-annonces VF
+  DESCRIPTION: Met la bande-annonce française (TMDB) en premier sur les films et séries.
+  OVERVIEW: Tâche planifiée qui place la bande-annonce VF en premier.
+  CATEGORY: Metadata
+  TARGET_ABI: 12.0.0.0
 
 jobs:
   build:
@@ -19,38 +29,66 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Version
+        run: |
+          VERSION=$(sed -n 's:.*<AssemblyVersion>\(.*\)</AssemblyVersion>.*:\1:p' "$PROJECT")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ZIP=FrenchTrailers_$VERSION.zip" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v${VERSION%.0}" ]]; then
+            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version $VERSION du .csproj"
+            exit 1
+          fi
+          # Notes de version : section « ## [x.y.z] » du CHANGELOG.
+          awk -v v="${VERSION%.0}" '/^## \[/{p = index($0, "[" v "]") > 0; next} p' CHANGELOG.md | sed '/./,$!d' > notes.md
+          cat notes.md
+
+      - name: Test
+        run: dotnet test tests/Jellyfin.Plugin.FrenchTrailers.Tests -c Release
+
       - name: Build
-        run: dotnet build Jellyfin.Plugin.FrenchTrailers/Jellyfin.Plugin.FrenchTrailers.csproj -c Release -o out
+        run: dotnet build "$PROJECT" -c Release -o out
 
       - name: Package
         run: |
+          TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          CHANGELOG=$(cat notes.md)
           mkdir pkg
           cp out/Jellyfin.Plugin.FrenchTrailers.dll pkg/
-          cat > pkg/meta.json <<EOF
-          {
-            "category": "General",
-            "guid": "7a1c2f4e-5b3d-4e8a-9c6f-2d1b0e4a8f35",
-            "name": "Bandes-annonces VF",
-            "description": "Met la bande-annonce française (TMDB) en premier sur les films et séries.",
-            "overview": "Tâche planifiée qui place la bande-annonce VF en premier.",
-            "owner": "local",
-            "targetAbi": "12.0.0.0",
-            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "version": "0.0.1.0",
-            "status": "Active",
-            "autoUpdate": false,
-            "assemblies": ["Jellyfin.Plugin.FrenchTrailers.dll"]
-          }
-          EOF
-          cd pkg && zip -r ../FrenchTrailers_0.0.1.0.zip .
+          jq -n --arg v "$VERSION" --arg ts "$TIMESTAMP" --arg cl "$CHANGELOG" '{
+            category: env.CATEGORY, guid: env.GUID, name: env.NAME,
+            description: env.DESCRIPTION, overview: env.OVERVIEW, owner: "sechag",
+            targetAbi: env.TARGET_ABI, timestamp: $ts, version: $v, changelog: $cl,
+            status: "Active", autoUpdate: true,
+            assemblies: ["Jellyfin.Plugin.FrenchTrailers.dll"]
+          }' > pkg/meta.json
+          (cd pkg && zip -r "../$ZIP" .)
+
+          # Manifeste de dépôt Jellyfin, publié avec chaque release :
+          # https://github.com/<owner>/<repo>/releases/latest/download/manifest.json
+          jq -n --arg v "$VERSION" --arg ts "$TIMESTAMP" --arg cl "$CHANGELOG" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$ZIP" \
+            --arg md5 "$(md5sum "$ZIP" | cut -d' ' -f1)" '[{
+            guid: env.GUID, name: env.NAME, description: env.DESCRIPTION,
+            overview: env.OVERVIEW, owner: "sechag", category: env.CATEGORY,
+            versions: [{
+              version: $v, changelog: $cl, targetAbi: env.TARGET_ABI,
+              sourceUrl: $url, checksum: $md5, timestamp: $ts
+            }]
+          }]' > manifest.json
+          cat manifest.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: FrenchTrailers
-          path: FrenchTrailers_0.0.1.0.zip
+          path: |
+            ${{ env.ZIP }}
+            manifest.json
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: FrenchTrailers_0.0.1.0.zip
+          body_path: notes.md
+          files: |
+            ${{ env.ZIP }}
+            manifest.json
