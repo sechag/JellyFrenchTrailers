@@ -33,7 +33,7 @@ jobs:
         run: |
           VERSION=$(sed -n 's:.*<AssemblyVersion>\(.*\)</AssemblyVersion>.*:\1:p' "$PROJECT")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "ZIP=FrenchTrailers_$VERSION.zip" >> "$GITHUB_ENV"
+          echo "ARCHIVE=FrenchTrailers_$VERSION.zip" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v${VERSION%.0}" ]]; then
             echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version $VERSION du .csproj"
             exit 1
@@ -50,6 +50,7 @@ jobs:
 
       - name: Package
         run: |
+          # Pas de variable nommée ZIP : Info-ZIP la lit comme options par défaut.
           TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           CHANGELOG=$(cat notes.md)
           mkdir pkg
@@ -61,13 +62,14 @@ jobs:
             status: "Active", autoUpdate: true,
             assemblies: ["Jellyfin.Plugin.FrenchTrailers.dll"]
           }' > pkg/meta.json
-          (cd pkg && zip -r "../$ZIP" .)
+          (cd pkg && zip -r "../$ARCHIVE" .)
+          MD5=$(md5sum "$ARCHIVE")
 
           # Manifeste de dépôt Jellyfin, publié avec chaque release :
           # https://github.com/<owner>/<repo>/releases/latest/download/manifest.json
           jq -n --arg v "$VERSION" --arg ts "$TIMESTAMP" --arg cl "$CHANGELOG" \
-            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$ZIP" \
-            --arg md5 "$(md5sum "$ZIP" | cut -d' ' -f1)" '[{
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$ARCHIVE" \
+            --arg md5 "${MD5%% *}" '[{
             guid: env.GUID, name: env.NAME, description: env.DESCRIPTION,
             overview: env.OVERVIEW, owner: "sechag", category: env.CATEGORY,
             versions: [{
@@ -81,7 +83,7 @@ jobs:
         with:
           name: FrenchTrailers
           path: |
-            ${{ env.ZIP }}
+            ${{ env.ARCHIVE }}
             manifest.json
 
       - name: Release
@@ -89,6 +91,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           body_path: notes.md
+          fail_on_unmatched_files: true
           files: |
-            ${{ env.ZIP }}
+            ${{ env.ARCHIVE }}
             manifest.json
